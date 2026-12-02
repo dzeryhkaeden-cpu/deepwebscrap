@@ -1,0 +1,107 @@
+name: deepwebscraper
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: Dockerfile
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-deepweb}:${POSTGRES_PASSWORD:-deepweb}@postgres:5432/${POSTGRES_DB:-deepwebscraper}?schema=public
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  networks:
+    - deepweb
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-deepweb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deepweb}
+      POSTGRES_DB: ${POSTGRES_DB:-deepwebscraper}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-deepweb} -d ${POSTGRES_DB:-deepwebscraper}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - deepweb
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - deepweb
+
+  # API HTTP + WebSocket. Les workers de scraping ne tournent pas ici.
+  api:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-deepweb}:${POSTGRES_PASSWORD:-deepweb}@postgres:5432/${POSTGRES_DB:-deepwebscraper}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      PROCESS_MODE: api
+      PORT: "3000"
+    command: ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+    ports:
+      - "${PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000/'+(process.env.API_PREFIX||'api/v1')+'/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Worker isole : moteur de scraping, BullMQ, planificateur.
+  worker:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-deepweb}:${POSTGRES_PASSWORD:-deepweb}@postgres:5432/${POSTGRES_DB:-deepwebscraper}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      PROCESS_MODE: worker
+    command: ["node", "dist/main.js"]
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    stop_grace_period: 30s
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  deepweb:
+    driver: bridge

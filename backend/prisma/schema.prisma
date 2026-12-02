@@ -1,0 +1,460 @@
+// DeepWebScraper - schema Prisma
+// Provider: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  ANALYST
+  READER
+}
+
+enum TargetType {
+  STATIC
+  DYNAMIC
+  FORM
+  AUTHORIZED_PRIVATE
+}
+
+enum ExtractorRuleType {
+  CSS
+  XPATH
+  REGEX
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum JobPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum ProxyProtocol {
+  HTTP
+  HTTPS
+  SOCKS5
+}
+
+enum ProxyStatus {
+  UNKNOWN
+  HEALTHY
+  UNHEALTHY
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+enum NotificationLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
+enum NotificationType {
+  JOB_STATUS
+  SCHEDULE_CHANGE
+  SECURITY
+  QUOTA
+  SYSTEM
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+// ─────────────────────────────────────────────────────────────
+// Utilisateurs / authentification
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String  @id @default(uuid()) @db.Uuid
+  email         String  @unique
+  passwordHash  String
+  name          String?
+  role          Role    @default(READER)
+  isActive      Boolean @default(true)
+
+  // 2FA (TOTP) - secret chiffre AES-256-GCM
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecret  String?
+  twoFactorConfirmedAt DateTime?
+
+  // Anti brute-force
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+
+  // Quotas
+  quotaMaxJobs          Int @default(10)
+  quotaMaxConcurrentJobs Int @default(2)
+  quotaMaxResultsPerJob Int @default(50000)
+  quotaMaxPagesPerJob   Int @default(2000)
+
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  sessions      Session[]
+  apiKeys       ApiKey[]
+  targets       Target[]
+  extractors    Extractor[]
+  jobs          Job[]
+  schedules     Schedule[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([role])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  name       String
+  keyPrefix  String    @unique
+  keyHash    String
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Cibles / extracteurs
+// ─────────────────────────────────────────────────────────────
+
+model Target {
+  id     String     @id @default(uuid()) @db.Uuid
+  userId String     @db.Uuid
+  name   String
+  url    String
+  type   TargetType @default(STATIC)
+  description String?
+
+  // Perimetre autorise
+  allowedDomains String[]
+  maxDepth       Int     @default(2)
+  maxPages       Int     @default(100)
+  requestDelayMs Int     @default(1000)
+  respectRobotsTxt Boolean @default(true)
+
+  // Configuration d'acces (valeurs chiffrees : cookies, headers, credentials)
+  requiresAuth Boolean @default(false)
+  authConfig   Json?
+  cookies      Json?
+  headers      Json?
+
+  isActive        Boolean   @default(true)
+  lastCheckedAt   DateTime?
+  lastCheckStatus Int?
+  lastCheckError  String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  extractors Extractor[]
+  jobs       Job[]
+  results    Result[]
+
+  @@index([userId])
+  @@index([type])
+  @@index([isActive])
+  @@map("targets")
+}
+
+model Extractor {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  targetId    String?  @db.Uuid
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+
+  // Configuration de navigation : pagination, liens, rendu dynamique
+  config Json?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target  Target?         @relation(fields: [targetId], references: [id], onDelete: SetNull)
+  rules   ExtractorRule[]
+  jobs    Job[]
+
+  @@index([userId])
+  @@index([targetId])
+  @@map("extractors")
+}
+
+model ExtractorRule {
+  id            String            @id @default(uuid()) @db.Uuid
+  extractorId   String            @db.Uuid
+  field         String
+  type          ExtractorRuleType
+  selector      String
+  scope         String?
+  attribute     String?
+  regexGroup    Int?
+  transformations Json?
+  validation    Json?
+  isRequired    Boolean           @default(false)
+  defaultValue  String?
+  isMultiple    Boolean           @default(false)
+  order         Int               @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  extractor Extractor @relation(fields: [extractorId], references: [id], onDelete: Cascade)
+
+  @@unique([extractorId, field])
+  @@index([extractorId])
+  @@map("extractor_rules")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Jobs / resultats
+// ─────────────────────────────────────────────────────────────
+
+model Job {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @db.Uuid
+  targetId    String      @db.Uuid
+  extractorId String      @db.Uuid
+  scheduleId  String?     @db.Uuid
+  name        String
+  status      JobStatus   @default(QUEUED)
+  priority    JobPriority @default(NORMAL)
+
+  maxPages  Int?
+  maxDepth  Int?
+  proxyId   String?     @db.Uuid
+  progress  Int @default(0)
+
+  pagesScraped Int @default(0)
+  itemsScraped Int @default(0)
+  duplicatesSkipped Int @default(0)
+
+  attempts    Int    @default(0)
+  maxAttempts Int    @default(3)
+  bullJobId   String?
+
+  errorMessage String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  scheduledFor DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target    Target       @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  extractor Extractor    @relation(fields: [extractorId], references: [id], onDelete: Restrict)
+  schedule  Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  proxy     Proxy?      @relation(fields: [proxyId], references: [id], onDelete: SetNull)
+  logs      JobLog[]
+  results   Result[]
+
+  @@index([userId])
+  @@index([targetId])
+  @@index([extractorId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([scheduleId])
+  @@index([proxyId])
+  @@map("jobs")
+}
+
+model JobLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @db.Uuid
+  level     LogLevel @default(INFO)
+  message   String
+  context   Json?
+  createdAt DateTime @default(now())
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, createdAt])
+  @@index([level])
+  @@map("job_logs")
+}
+
+model Result {
+  id          String   @id @default(uuid()) @db.Uuid
+  jobId       String   @db.Uuid
+  targetId    String   @db.Uuid
+  url         String
+  contentHash String
+  data        Json
+  extractedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  target Target @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, contentHash])
+  @@index([targetId])
+  @@index([jobId])
+  @@index([createdAt])
+  @@map("results")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Proxys
+// ─────────────────────────────────────────────────────────────
+
+model Proxy {
+  id       String        @id @default(uuid()) @db.Uuid
+  userId   String?       @db.Uuid
+  label    String
+  host     String
+  port     Int
+  protocol ProxyProtocol @default(HTTP)
+  username String?
+  passwordEnc String?
+  isActive Boolean       @default(true)
+  status   ProxyStatus   @default(UNKNOWN)
+  latencyMs Int?
+  lastCheckedAt DateTime?
+  lastError     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  jobs Job[]
+
+  @@index([status])
+  @@index([isActive])
+  @@map("proxies")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Planification
+// ─────────────────────────────────────────────────────────────
+
+model Schedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  targetId    String   @db.Uuid
+  extractorId String   @db.Uuid
+  name        String
+  cron        String
+  timezone    String   @default("UTC")
+  isActive    Boolean  @default(true)
+
+  compareChanges Boolean @default(true)
+  notifyOnChange Boolean @default(true)
+  webhookUrl     String?
+  webhookSecretEnc String?
+
+  lastRunAt DateTime?
+  nextRunAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs Job[]
+
+  @@index([userId])
+  @@index([isActive, nextRunAt])
+  @@map("schedules")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Audit / notifications
+// ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String?     @db.Uuid
+  action     String
+  resource   String
+  resourceId String?
+  result     AuditResult @default(SUCCESS)
+  ip         String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action])
+  @@index([resource, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @db.Uuid
+  type      NotificationType   @default(SYSTEM)
+  level     NotificationLevel  @default(INFO)
+  title     String
+  message   String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
