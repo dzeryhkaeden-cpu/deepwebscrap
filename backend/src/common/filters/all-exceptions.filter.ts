@@ -26,11 +26,8 @@ interface ErrorBody {
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
-  private readonly httpAdapter: HttpAdapterHost['httpAdapter'];
 
-  constructor(httpAdapterHost: HttpAdapterHost) {
-    this.httpAdapter = httpAdapterHost.httpAdapter;
-  }
+  constructor(private readonly adapterHost: HttpAdapterHost) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     if (host.getType() !== 'http') {
@@ -90,8 +87,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(`[${status}] ${request?.method} ${request?.url} - ${JSON.stringify(message)}`);
     }
 
-    if (!this.httpAdapter.isHeadersSent(response)) {
-      this.httpAdapter.reply(response, body, status);
+    // L'adaptateur n'est disponible qu'apres l'initialisation de l'application
+    const adapter = this.adapterHost.httpAdapter;
+    if (adapter && !adapter.isHeadersSent(response)) {
+      adapter.reply(response, body, status);
     }
   }
 

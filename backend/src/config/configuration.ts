@@ -19,6 +19,36 @@ const toList = (value: string | undefined): string[] => {
 };
 
 /**
+ * Redis accepte soit une URL complete (REDIS_URL, pratique en production),
+ * soit les variables separees REDIS_HOST / REDIS_PORT / REDIS_PASSWORD / REDIS_DB.
+ */
+function buildRedisConfig() {
+  const url = process.env.REDIS_URL?.trim();
+  let host = process.env.REDIS_HOST ?? 'localhost';
+  let port = toInt(process.env.REDIS_PORT, 6379);
+  let password = process.env.REDIS_PASSWORD || undefined;
+  let db = toInt(process.env.REDIS_DB, 0);
+
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname) host = parsed.hostname;
+      if (parsed.port) port = Number(parsed.port);
+      if (parsed.password) password = decodeURIComponent(parsed.password);
+      const path = parsed.pathname.replace(/^\//, '');
+      if (path) {
+        const parsedDb = Number(path);
+        if (Number.isInteger(parsedDb) && parsedDb >= 0) db = parsedDb;
+      }
+    } catch {
+      // URL invalide : les variables separees restent utilisees
+    }
+  }
+
+  return { url, host, port, password, db };
+}
+
+/**
  * Configuration applicative typee, chargee depuis l'environnement.
  * Aucune valeur sensible n'est journalisee par ce module.
  */
@@ -43,12 +73,7 @@ export default () => {
     database: {
       url: process.env.DATABASE_URL ?? '',
     },
-    redis: {
-      host: process.env.REDIS_HOST ?? 'localhost',
-      port: toInt(process.env.REDIS_PORT, 6379),
-      password: process.env.REDIS_PASSWORD || undefined,
-      db: toInt(process.env.REDIS_DB, 0),
-    },
+    redis: buildRedisConfig(),
     jwt: {
       accessSecret: process.env.JWT_ACCESS_SECRET ?? '',
       refreshSecret: process.env.JWT_REFRESH_SECRET ?? '',
@@ -72,11 +97,13 @@ export default () => {
       timeoutMs: toInt(process.env.SCRAPER_TIMEOUT_MS, 30000),
       maxConcurrency: toInt(process.env.SCRAPER_MAX_CONCURRENCY, 3),
       maxPagesPerJob: toInt(process.env.SCRAPER_MAX_PAGES_PER_JOB, 2000),
+      maxDurationMs: toInt(process.env.SCRAPER_MAX_DURATION_MS, 30 * 60 * 1000),
       workerConcurrency: toInt(process.env.SCRAPER_WORKER_CONCURRENCY, 2),
       allowPrivateNetworks: toBool(process.env.SCRAPER_ALLOW_PRIVATE_NETWORKS, false),
       playwright: {
         headless: toBool(process.env.PLAYWRIGHT_HEADLESS, true),
         maxContexts: toInt(process.env.PLAYWRIGHT_MAX_CONTEXTS, 2),
+        noSandbox: toBool(process.env.PLAYWRIGHT_NO_SANDBOX, false),
       },
     },
     webhook: {

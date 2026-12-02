@@ -113,7 +113,12 @@ export class UrlSafetyService {
     const url = this.parseHttpUrl(rawUrl);
     const allowPrivate = options.allowPrivateNetworks ?? this.allowPrivateNetworks;
 
-    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    const rawHostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    // URL conserve les crochets des adresses IPv6 litterales ([::1])
+    const hostname =
+      rawHostname.startsWith('[') && rawHostname.endsWith(']')
+        ? rawHostname.slice(1, -1)
+        : rawHostname;
 
     if (BLOCKED_HOSTNAMES.has(hostname) || BLOCKED_SUFFIXES.some((s) => hostname.endsWith(s))) {
       throw new BadRequestException(`Hote interdit : ${hostname}`);

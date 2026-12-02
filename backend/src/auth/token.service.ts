@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { parseDurationToSeconds } from '../common/utils/duration.util';
 
 export interface AccessTokenPayload {
@@ -18,6 +19,8 @@ export interface RefreshTokenPayload {
   sub: string;
   sid: string;
   type: 'refresh';
+  /** Identifiant unique du jeton : garantit un refresh token different a chaque rotation. */
+  jti?: string;
   iat?: number;
   exp?: number;
 }
@@ -91,6 +94,7 @@ export class TokenService {
       expiresIn: this.refreshTtlSeconds,
       issuer: this.issuer,
       audience: this.audience,
+      jwtid: randomUUID(),
     });
   }
 

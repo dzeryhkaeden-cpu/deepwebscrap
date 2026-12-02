@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import { parseHTML } from 'linkedom';
-import xpath from 'xpath';
+import { JSDOM } from 'jsdom';
 import type {
   ExtractedItem,
   ExtractionResult,
@@ -51,9 +50,7 @@ export class ExtractorEngine {
     const seen = new Set<string>();
     let skippedItems = 0;
 
-    const document = config.itemSelector
-      ? null
-      : parseHTML(html ?? '').document;
+    const document = new JSDOM(html ?? '').window.document;
 
     for (const container of containers) {
       const { data, warnings, valid } = this.extractItem(
@@ -120,7 +117,10 @@ export class ExtractorEngine {
       let rawValues: string[] = [];
 
       try {
-        rawValues = this.rawValues($, document, container, rule, pageUrl, html);
+        // XPath s'evalue dans le document complet ou dans le conteneur serialise
+        const containerHtml =
+          rule.type === 'XPATH' && container ? ($.html(container) as string) : undefined;
+        rawValues = this.rawValues($, document, container, rule, pageUrl, html, containerHtml);
       } catch (error) {
         const message =
           error instanceof TransformationError
@@ -209,12 +209,13 @@ export class ExtractorEngine {
     rule: ExtractionRuleInput,
     pageUrl: string,
     html: string,
+    containerHtml?: string,
   ): string[] {
     switch (rule.type) {
       case 'CSS':
         return this.cssValues($, container, rule, pageUrl);
       case 'XPATH':
-        return this.xpathValues(document, rule, pageUrl);
+        return this.xpathValues(document, rule, pageUrl, containerHtml);
       case 'REGEX':
         return this.regexValues($, container, rule, html);
       default:
@@ -269,37 +270,77 @@ export class ExtractorEngine {
     return raw;
   }
 
-  private xpathValues(document: unknown, rule: ExtractionRuleInput, pageUrl: string): string[] {
-    if (!document) return [];
+  private xpathValues(
+    document: unknown,
+    rule: ExtractionRuleInput,
+    pageUrl: string,
+    containerHtml?: string,
+  ): string[] {
+    const scope = (containerHtml
+      ? new JSDOM(containerHtml).window.document
+      : document) as Document | null;
+    if (!scope) return [];
 
-    let nodes: unknown[];
+    let snapshot: XPathResult;
     try {
-      nodes = xpath.select(rule.selector, document as Parameters<typeof xpath.select>[1]) as unknown[];
+      // jsdom expose l'evaluation XPath DOM Level 3 (namespace HTML gere)
+      snapshot = scope.evaluate(
+        rule.selector,
+        scope,
+        null,
+        7 /* ORDERED_NODE_SNAPSHOT_TYPE */,
+        null,
+      );
     } catch (error) {
       throw new Error(`XPath invalide : ${(error as Error).message}`);
     }
 
-    return nodes
-      .map((node) => {
-        if (typeof node === 'string') return node;
-        if (typeof node === 'number' || typeof node === 'boolean') return String(node);
+    const values: string[] = [];
+    for (let index = 0; index < snapshot.snapshotLength; index += 1) {
+      const node = snapshot.snapshotItem(index) as {
+        nodeType?: number;
+        textContent?: string | null;
+        nodeValue?: string | null;
+        getAttribute?: (name: string) => string | null;
+      } | null;
 
-        const element = node as {
-          textContent?: string | null;
-          getAttribute?: (name: string) => string | null;
-        };
+      if (!node) continue;
 
-        if (rule.attribute && rule.attribute !== 'text') {
-          const attribute = element.getAttribute?.(rule.attribute) ?? null;
-          if (attribute === null) return null;
-          return ['href', 'src', 'action'].includes(rule.attribute)
+      // Noeud attribut (ex: //a/@href)
+      if (node.nodeType === 2) {
+        const attribute = node.nodeValue ?? '';
+        if (attribute.length === 0) continue;
+        values.push(
+          rule.attribute && ['href', 'src', 'action'].includes(rule.attribute)
             ? this.resolveUrl(attribute, pageUrl)
-            : attribute;
-        }
+            : attribute,
+        );
+        continue;
+      }
 
-        return element.textContent ?? null;
-      })
-      .filter((value): value is string => value !== null);
+      // Noeud texte (ex: //h2/a/text())
+      if (node.nodeType === 3) {
+        const text = node.nodeValue ?? '';
+        if (text.trim().length > 0) values.push(text);
+        continue;
+      }
+
+      if (rule.attribute && rule.attribute !== 'text') {
+        const attribute = node.getAttribute?.(rule.attribute) ?? null;
+        if (attribute === null) continue;
+        values.push(
+          ['href', 'src', 'action'].includes(rule.attribute)
+            ? this.resolveUrl(attribute, pageUrl)
+            : attribute,
+        );
+        continue;
+      }
+
+      const text = node.textContent ?? '';
+      if (text.length > 0) values.push(text);
+    }
+
+    return values;
   }
 
   private regexValues(

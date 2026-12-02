@@ -1,4 +1,4 @@
-/** Tests unitaires (Jest) - src/**/*.spec.ts */
+// Tests unitaires Jest : fichiers src/**/*.spec.ts
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
