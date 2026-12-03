@@ -263,12 +263,18 @@ dispose l'autorisation (configuration explicite de la cible).
 ```bash
 npm run typecheck           # tsc --noEmit
 npm test                    # tests unitaires (moteur d'extraction, crypto, SSRF, CSV, Argon2)
-npm run test:integration    # PostgreSQL reel (necessite DATABASE_URL migre)
+npm run test:integration    # PostgreSQL + Redis reels (necessite DATABASE_URL migre)
 npm run test:e2e            # API complete (necessite DATABASE_URL + REDIS_URL)
 ```
 
 Les suites d'intégration et e2e sont automatiquement ignorées si `DATABASE_URL` / `REDIS_URL`
 ne sont pas définis.
+
+`test/integration/scrape-job.int-spec.ts` exécute un job complet de bout en bout : API → file
+BullMQ → worker → scraping (site statique paginé puis page rendue par Chromium) → extraction →
+PostgreSQL → API résultats → export CSV. Il démarre un site local, active
+`SCRAPER_ALLOW_PRIVATE_NETWORKS` (drapeau réservé au développement) et nécessite Chromium
+(`npm run playwright:install`).
 
 ## Docker
 

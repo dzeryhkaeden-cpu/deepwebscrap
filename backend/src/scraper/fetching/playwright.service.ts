@@ -185,6 +185,14 @@ export class PlaywrightService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Les reseaux prives ne sont autorises que si l'operateur a explicitement
+   * active SCRAPER_ALLOW_PRIVATE_NETWORKS (developpement et tests uniquement).
+   */
+  private get allowPrivateNetworks(): boolean {
+    return this.config.get<boolean>('scraper.allowPrivateNetworks') ?? false;
+  }
+
   /** Bloque toute requete hors domaines autorises ou vers une adresse interne. */
   private async installRequestGuard(
     context: BrowserContext,
@@ -200,9 +208,10 @@ export class PlaywrightService implements OnModuleDestroy {
 
       try {
         const parsed = new URL(requestUrl);
+        const allowPrivate = this.allowPrivateNetworks;
         this.urlSafety.assertDomainAllowed(parsed.hostname, allowedDomains);
-        this.urlSafety.assertPublicLiteral(parsed.hostname);
-        await this.assertHostResolvesPublic(parsed.hostname);
+        this.urlSafety.assertPublicLiteral(parsed.hostname, allowPrivate);
+        await this.assertHostResolvesPublic(parsed.hostname, allowPrivate);
         await route.continue();
       } catch (error) {
         this.logger.warn(`Requete bloquee (${requestUrl}) : ${(error as Error).message}`);
@@ -211,7 +220,9 @@ export class PlaywrightService implements OnModuleDestroy {
     });
   }
 
-  private async assertHostResolvesPublic(hostname: string): Promise<void> {
+  private async assertHostResolvesPublic(hostname: string, allowPrivate = false): Promise<void> {
+    if (allowPrivate) return;
+
     const cached = this.hostCache.get(hostname);
     if (cached && cached.expiresAt > Date.now()) {
       if (!cached.safe) throw new ForbiddenException(`Hote bloque : ${hostname}`);
