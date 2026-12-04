@@ -1,0 +1,181 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    border-color: rgb(var(--dws-line-rgb) / 1);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: rgb(var(--dws-bg-rgb) / 1);
+    color: rgb(var(--dws-ink-rgb) / 1);
+    font-family: var(--dws-font-mono);
+    font-size: 13px;
+    line-height: 1.25rem;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgb(var(--dws-matrix-rgb) / 0.28);
+    color: rgb(var(--dws-ink-rgb) / 1);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--dws-focus-ring);
+  }
+
+  /* Barres de défilement discrètes, cohérentes avec le thème. */
+  * {
+    scrollbar-color: rgb(var(--dws-line-strong-rgb) / 1) transparent;
+    scrollbar-width: thin;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--dws-line-strong-rgb) / 1);
+  }
+
+  ::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+}
+
+/*
+ * Spinner terminal : un glyphe visible à la fois, cycle | / - \.
+ * Les classes sont posées ici car la séquence dépend de l'ordre des enfants.
+ */
+@keyframes dws-spin-frames {
+  0%,
+  24.99% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.dws-spinner__frame {
+  grid-area: 1 / 1;
+  opacity: 0;
+  animation: dws-spin-frames 1s steps(1, end) infinite;
+}
+
+.dws-spinner__frame:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.dws-spinner__frame:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+.dws-spinner__frame:nth-child(4) {
+  animation-delay: 0.75s;
+}
+
+/* Entrée/sortie des toasts (CSS uniquement, pilotées par ToastItem). */
+@keyframes dws-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dws-toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+@keyframes dws-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.dws-toast {
+  animation: dws-toast-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.dws-toast--exiting {
+  animation: dws-toast-out 140ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/*
+ * Mouvement réduit : soit le système, soit le réglage utilisateur
+ * (`data-reduced-motion="true"` sur <html>). Les animations décoratives
+ * s'arrêtent sur un état lisible, jamais sur une frame vide.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .dws-spinner__frame {
+    animation: none;
+    opacity: 0;
+  }
+
+  .dws-spinner__frame:first-child {
+    opacity: 1;
+  }
+
+  .animate-blink,
+  .animate-caret,
+  .animate-glitch,
+  .animate-scan,
+  .animate-sweep,
+  .animate-flicker,
+  .animate-pulse-glow,
+  .dws-toast,
+  .dws-toast--exiting {
+    animation: none !important;
+  }
+}
+
+[data-reduced-motion='true'] .dws-spinner__frame {
+  animation: none;
+  opacity: 0;
+}
+
+[data-reduced-motion='true'] .dws-spinner__frame:first-child {
+  opacity: 1;
+}
+
+[data-reduced-motion='true'] .animate-blink,
+[data-reduced-motion='true'] .animate-caret,
+[data-reduced-motion='true'] .animate-glitch,
+[data-reduced-motion='true'] .animate-scan,
+[data-reduced-motion='true'] .animate-sweep,
+[data-reduced-motion='true'] .animate-flicker,
+[data-reduced-motion='true'] .animate-pulse-glow,
+[data-reduced-motion='true'] .dws-toast,
+[data-reduced-motion='true'] .dws-toast--exiting {
+  animation: none !important;
+}
+
+[data-reduced-motion='true'] * {
+  transition-duration: 0ms !important;
+}

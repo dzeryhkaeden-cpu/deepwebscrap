@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+storybook-static/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+.DS_Store

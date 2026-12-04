@@ -1,0 +1,107 @@
+/* ─────────────────────────────────────────────────────────────
+   DeepWebScraper — design tokens
+   Source de vérité unique : couleurs, typographie, rayons, effets.
+   Les valeurs hex servent aux usages CSS/Storybook, les triplets
+   `-rgb` alimentent Tailwind (support des opacités).
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --dws-bg: #050805;
+  --dws-bg-rgb: 5 8 5;
+  --dws-surface: #0b110b;
+  --dws-surface-rgb: 11 17 11;
+  --dws-surface-2: #0f180f;
+  --dws-surface-2-rgb: 15 24 15;
+
+  /* Lignes / bordures */
+  --dws-line: #123312;
+  --dws-line-rgb: 18 51 18;
+  --dws-line-strong: #1d5020;
+  --dws-line-strong-rgb: 29 80 32;
+
+  /* Accents */
+  --dws-matrix: #00ff41;
+  --dws-matrix-rgb: 0 255 65;
+  --dws-cyan: #00e5ff;
+  --dws-cyan-rgb: 0 229 255;
+  --dws-amber: #ffb000;
+  --dws-amber-rgb: 255 176 0;
+  --dws-danger: #ff2e4d;
+  --dws-danger-rgb: 255 46 77;
+
+  /* Texte */
+  --dws-ink: #b8ffb8;
+  --dws-ink-rgb: 184 255 184;
+  --dws-mute: #4f7a4f;
+  --dws-mute-rgb: 79 122 79;
+
+  /* Typographie */
+  --dws-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
+  --dws-text-shadow-neon: 0 0 8px rgba(0, 255, 65, 0.55);
+
+  /* Formes */
+  --dws-radius: 2px;
+  --dws-border-width: 1px;
+
+  /* Ombres */
+  --dws-shadow-neon: 0 0 12px rgba(0, 255, 65, 0.45);
+  --dws-shadow-neon-soft: 0 0 8px rgba(0, 255, 65, 0.22);
+  --dws-shadow-panel: 0 18px 48px -24px rgba(0, 0, 0, 0.9);
+
+  /* Focus accessible (visible sur toutes les surfaces) */
+  --dws-focus-ring: 0 0 0 1px var(--dws-bg), 0 0 0 2px var(--dws-matrix),
+    0 0 12px rgba(0, 255, 65, 0.45);
+
+  /* Effets */
+  --dws-scanline-opacity: 0.35;
+  --dws-vignette-opacity: 0.55;
+  --dws-grid-opacity: 0.5;
+  --dws-glitch-duration: 150ms;
+  --dws-transition-fast: 120ms;
+  --dws-transition-base: 180ms;
+  --dws-ease-terminal: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Dimensions du shell */
+  --dws-sidebar-width: 248px;
+  --dws-sidebar-width-collapsed: 64px;
+  --dws-topbar-height: 56px;
+
+  /* Couches */
+  --dws-z-scanlines: 60;
+  --dws-z-toast: 70;
+  --dws-z-command: 80;
+}
+
+/* Overlay scanlines désactivé (Settings) */
+[data-scanlines='off'] {
+  --dws-scanline-opacity: 0;
+}
+
+/* Vignette désactivée (Settings) */
+[data-vignette='off'] {
+  --dws-vignette-opacity: 0;
+}
+
+/* Grille de fond désactivée (Settings) */
+[data-grid='off'] {
+  --dws-grid-opacity: 0;
+}
+
+/* Mouvement réduit : le système ou l'utilisateur coupe animations et durées */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dws-transition-fast: 0ms;
+    --dws-transition-base: 0ms;
+    --dws-glitch-duration: 0ms;
+  }
+}
+
+[data-reduced-motion='true'] {
+  --dws-transition-fast: 0ms;
+  --dws-transition-base: 0ms;
+  --dws-glitch-duration: 0ms;
+}
